@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Plus, FileDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Minus, FileDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Snapshot } from '../data/snapshot';
 import type { WorkforceEntry } from '../data/models';
-import { create, remove, update } from '../data/repo';
+import { adjustWorkforce, create, remove, update } from '../data/repo';
 import { dailyTotal, dailyWorkforce } from '../logic/rules';
 import { addDays, fmt, fmtLong, nowTime, weekStart } from '../logic/dates';
 import { workforceCSV } from '../exports/csv';
@@ -12,6 +12,7 @@ import { FormModal } from '../ui/forms';
 import { workforceFields } from '../ui/entities';
 import { companyName, meta } from '../ui/shared';
 import { useToday } from '../ui/hooks';
+import { act } from '../ui/feedback';
 
 export function Workforce({ s }: { s: Snapshot }) {
   const today = useToday();
@@ -33,6 +34,19 @@ export function Workforce({ s }: { s: Snapshot }) {
     <Card className="mt-3 !bg-nuit text-white"><div className="text-sm opacity-80 first-letter:uppercase">{fmtLong(date)}</div>
       <div className="text-3xl font-bold" data-testid="total-jour">{dailyTotal(rows)} <span className="text-base font-medium">personnes</span></div>
       <p className="mt-1 text-xs opacity-80">Somme du dernier relevé de chaque entreprise ({rows.length}). Les relevés successifs ne sont jamais additionnés.</p></Card>
+    <Section title="Comptage rapide">
+      {!s.companies.length && <Empty>Ajoutez d'abord vos entreprises dans Plus → Entreprises.</Empty>}
+      {s.companies.length > 0 && <Card className="!p-0"><ul className="divide-y divide-trait">{[...s.companies].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((c) => {
+        const n = rows.find((r) => r.companyId === c.id)?.last.count;
+        const tap = (delta: 1 | -1) => act(() => adjustWorkforce(c.id, date, delta, nowTime()));
+        return (<li key={c.id} className="flex items-center gap-2 px-3 py-2" data-testid={`comptage-${c.name}`}>
+          <span className="min-w-0 flex-1 break-words font-semibold text-nuit">{c.name}</span>
+          <Btn className="!h-12 !w-12 !px-0" aria-label={`Retirer une personne : ${c.name}`} disabled={!n} onClick={() => tap(-1)}><Minus size={22} /></Btn>
+          <output className="w-9 text-center text-2xl font-bold" aria-label={`Effectif ${c.name}`}>{n ?? '–'}</output>
+          <Btn variant="primary" className="!h-12 !w-12 !px-0" aria-label={`Ajouter une personne : ${c.name}`} onClick={() => tap(1)}><Plus size={22} /></Btn>
+        </li>);
+      })}</ul></Card>}
+    </Section>
     <Section title="Récapitulatif par entreprise">
       {!rows.length && <Empty>Aucun relevé ce jour.</Empty>}
       <div className="space-y-3">{rows.map((r) => (<div key={r.companyId}>

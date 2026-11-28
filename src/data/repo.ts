@@ -159,3 +159,20 @@ export async function setReserveStatus(id: string, status: M.ReserveStatus, date
   if (['Ouverte', 'Transmise', 'Programmée'].includes(status)) changes.fixedDate = undefined;
   await update<M.Reservation>('reservations', id, changes);
 }
+
+// ---------- Effectifs : comptage rapide ----------
+export const QUICK_COUNT = 'Comptage rapide';
+const GROUPING_MS = 10 * 60 * 1000;
+/** + / − : les appuis rapprochés corrigent le même relevé ; au-delà de 10 minutes, un nouveau relevé garde l'historique. */
+export async function adjustWorkforce(companyId: string, date: string, delta: 1 | -1, time: string) {
+  await db.transaction('rw', db.workforce, db.logs, async () => {
+    const list = (await db.workforce.where('date').equals(date).toArray()).filter((e) => e.companyId === companyId)
+      .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt));
+    const last = list[list.length - 1];
+    const count = Math.max(0, (last?.count ?? 0) + delta);
+    if (count === (last?.count ?? 0)) return;
+    if (last?.comment === QUICK_COUNT && Date.now() - Date.parse(last.updatedAt) < GROUPING_MS) await update<M.WorkforceEntry>('workforce', last.id, { count });
+    // L'heure ne recule jamais, pour que ce relevé reste le dernier déclaré.
+    else await create<M.WorkforceEntry>('workforce', { companyId, date, count, time: last && last.time > time ? last.time : time, comment: QUICK_COUNT });
+  });
+}

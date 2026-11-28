@@ -12,6 +12,7 @@ import { dailyTotal, dailyWorkforce, readiness } from '../src/logic/rules';
 import { toCSV } from '../src/exports/csv';
 import { TEST_COMPANIES } from './fixtures';
 import { loadDemo, removeDemo } from '../src/data/demo';
+import { adjustWorkforce } from '../src/data/repo';
 
 const T = '2026-11-26';
 const ctx = async () => ({ today: T, buildings: [], companies: (await loadSnapshot()).companies });
@@ -141,4 +142,23 @@ describe('sauvegarde', () => {
     expect(() => parseBackup('{"a":1}')).toThrow(); expect(() => parseBackup('xx')).toThrow();
   });
   it('CSV : échappement et formules neutralisées', () => expect(toCSV([['=1+1', 'a;b']])).toBe("﻿'=1+1;\"a;b\""));
+});
+
+describe('comptage rapide des effectifs', () => {
+  const day = '2026-11-28';
+  const all = async () => (await db.workforce.toArray()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  it('des appuis rapprochés, même simultanés, ne font qu\'un relevé', async () => {
+    await Promise.all([1, 2, 3].map(() => adjustWorkforce('co-alfa', day, 1, '08:00')));
+    await adjustWorkforce('co-alfa', day, -1, '08:01');
+    expect((await all()).map((e) => e.count)).toEqual([2]);
+  });
+  it('jamais de nombre négatif ni de relevé vide', async () => {
+    await adjustWorkforce('co-alfa', day, -1, '08:00');
+    expect(await all()).toHaveLength(0);
+  });
+  it('un relevé saisi autrement est conservé : le + crée un nouveau relevé', async () => {
+    await db.workforce.add({ id: 'w1', companyId: 'co-alfa', date: day, time: '14:00', count: 4, createdAt: '2026-11-28T10:00:00.000Z', updatedAt: '2026-11-28T10:00:00.000Z' });
+    await adjustWorkforce('co-alfa', day, 1, '09:00');
+    expect((await all()).map((e) => [e.count, e.time])).toEqual([[4, '14:00'], [5, '14:00']]);
+  });
 });
