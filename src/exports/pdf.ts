@@ -1,6 +1,6 @@
 /** PDF générés localement (jsPDF, chargé à la demande). */
 import type { Snapshot } from '../data/snapshot';
-import { MEETING_ITEM_TYPES, type Meeting, type Observation, type Photo } from '../data/models';
+import { MEETING_ITEM_TYPES, type Meeting, type Observation, type Photo, type Reservation } from '../data/models';
 import { fmt, fmtLong, todayISO } from '../logic/dates';
 import { saveFile } from './download';
 
@@ -31,7 +31,22 @@ async function writer(title: string, sub: string) {
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Édité le ${new Date().toLocaleDateString('fr-FR')} - page ${i}/${n}`, 196, 291, { align: 'right' }); }
     await saveFile(name, doc.output('arraybuffer'), 'application/pdf');
   };
-  return { text, heading, image, finish };
+  /** Photos par deux, côte à côte. */
+  const gallery = (list: { data: ArrayBuffer; mime: string; caption: string }[]) => {
+    const usable = list.filter((x) => /jpe?g|png/.test(x.mime));
+    for (let i = 0; i < usable.length; i += 2) {
+      const row = usable.slice(i, i + 2).map((x) => {
+        const u8 = new Uint8Array(x.data), pr = doc.getImageProperties(u8), w = Math.min(88, (65 * pr.width) / pr.height);
+        return { ...x, u8, w, h: (w * pr.height) / pr.width };
+      });
+      const h = Math.max(...row.map((x) => x.h));
+      room(h + 9);
+      doc.setFontSize(8); doc.setFont('helvetica', 'normal');
+      row.forEach((x, j) => { const left = 14 + j * 94; doc.addImage(x.u8, /png/.test(x.mime) ? 'PNG' : 'JPEG', left, y, x.w, x.h); doc.text(doc.splitTextToSize(clean(x.caption), 88)[0] ?? '', left, y + h + 4); });
+      y += h + 9;
+    }
+  };
+  return { text, heading, image, gallery, room, finish };
 }
 const slug = (s: string) => s.normalize('NFD').replace(/[^\w]+/g, '-').replace(/-+/g, '-').slice(0, 40);
 
@@ -67,4 +82,35 @@ export async function observationsPDF(list: Observation[], s: Snapshot, photos: 
     for (const p of photos.filter((x) => x.observationId === o.id)) w.image(p.data, p.mime, `${p.phase === 'apres' ? 'Après' : p.phase === 'avant' ? 'Avant' : 'Photo'} - ${fmt(p.takenAt)} ${p.caption}`);
   }
   await w.finish(`Observations-${todayISO()}.pdf`);
+}
+
+/** Une ou plusieurs réserves, classées par entreprise puis par référence : document destiné à être transmis. */
+export async function reservationsPDF(list: Reservation[], s: Snapshot, photos: Photo[]) {
+  const rows = list.flatMap((r) => {
+    const o = s.observations.find((x) => x.id === r.observationId);
+    return o ? [{ r, o, company: s.companies.find((c) => c.id === o.companyId)?.name ?? 'Entreprise non renseignée' }] : [];
+  }).sort((a, b) => a.company.localeCompare(b.company, 'fr') || a.r.ref.localeCompare(b.r.ref, 'fr', { numeric: true }));
+  if (!rows.length) throw new Error('Aucune réserve à exporter.');
+  const day = (d: string) => d.slice(0, 10).split('-').reverse().join('/'); // avec l'année : le document est archivé
+  const companies = [...new Set(rows.map((x) => x.company))];
+  const single = rows.length === 1;
+  const w = await writer(single ? `Réserve ${rows[0].r.ref}` : companies.length === 1 && rows[0].o.companyId ? `Réserves - ${companies[0]}` : 'Relevé de réserves',
+    `${s.project?.name ?? ''} - ${fmtLong(todayISO())} - ${rows.length} réserve${single ? '' : 's'}`);
+  if (!single) {
+    w.heading('Récapitulatif');
+    for (const x of rows) w.text(`${x.r.ref}  |  ${x.r.status}  |  ${x.company}  |  ${x.o.title}`, { size: 9 });
+  }
+  for (const { r, o, company } of rows) {
+    w.room(55); // évite un titre isolé en bas de page
+    w.heading(`${r.ref} - ${o.title}`);
+    w.text(`Statut : ${r.status}     Entreprise : ${company}`, { bold: true });
+    w.text(`Localisation : ${[o.building && `Bât. ${o.building}`, o.level, o.room, o.location].filter(Boolean).join(' - ') || 'non renseignée'}`);
+    const dates = [`Créée le ${day(r.createdAt)}`, r.dueDate && `Échéance : ${day(r.dueDate)}`, r.plannedDate && `Reprise programmée : ${day(r.plannedDate)}`,
+      r.fixedDate && `Reprise effectuée : ${day(r.fixedDate)}`, r.liftedDate && `Levée le ${day(r.liftedDate)}`].filter(Boolean).join('     ');
+    w.text(dates, { size: 9 });
+    w.text(o.description.trim() ? `Description : ${o.description}` : 'Description : non renseignée');
+    const own = photos.filter((p) => p.reservationId === r.id || p.observationId === o.id).sort((a, b) => ['avant', 'autre', 'apres'].indexOf(a.phase) - ['avant', 'autre', 'apres'].indexOf(b.phase) || a.takenAt.localeCompare(b.takenAt));
+    w.gallery(own.map((p) => ({ data: p.data, mime: p.mime, caption: `${p.phase === 'apres' ? 'Après' : p.phase === 'avant' ? 'Avant' : 'Photo'} - ${day(p.takenAt)} ${p.caption}` })));
+  }
+  await w.finish(single ? `Reserve-${rows[0].r.ref}.pdf` : `Reserves-${companies.length === 1 ? slug(companies[0]) + '-' : ''}${todayISO()}.pdf`);
 }

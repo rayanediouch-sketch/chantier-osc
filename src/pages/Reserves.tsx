@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Plus, Pencil, FileDown } from 'lucide-react';
+import { Plus, Pencil, FileDown, ListChecks, X } from 'lucide-react';
+import { db } from '../data/db';
+import { reservationsPDF } from '../exports/pdf';
 import type { Snapshot } from '../data/snapshot';
 import { RESERVE_STATUSES, type Observation, type Reservation, type ReserveStatus } from '../data/models';
 import { createObservation, createReservation, remove, setReserveStatus, update } from '../data/repo';
@@ -14,7 +16,9 @@ import { LinkedFiles, PhotoPanel } from '../ui/media';
 import { act, confirmAsk } from '../ui/feedback';
 import { companyName, meta, place } from '../ui/shared';
 import { go } from '../ui/hooks';
-import { History, exportObservations } from './Quality';
+import { History } from './Quality';
+
+const exportReserves = (list: Reservation[], s: Snapshot) => act(async () => reservationsPDF(list, s, await db.photos.toArray()));
 
 const fields: Field[] = [
   { key: 'title', label: 'Intitulé', required: true, wide: true }, { key: 'description', label: 'Description', type: 'textarea' },
@@ -26,18 +30,38 @@ const dateFields: Field[] = [{ key: 'plannedDate', label: 'Reprise programmée l
 export function ReserveList({ s }: { s: Snapshot }) {
   const [view, setView] = useState<'open' | 'all' | ReserveStatus>('open');
   const [co, setCo] = useState(''); const [bat, setBat] = useState(''); const [q, setQ] = useState(''); const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(); const [busy, setBusy] = useState(false);
   const obs = (r: Reservation) => s.observations.find((o) => o.id === r.observationId);
   const list = s.reservations.filter((r) => { const o = obs(r); return (view === 'all' || (view === 'open' ? isReserveOpen(r) : r.status === view))
     && (!co || o?.companyId === co) && (!bat || o?.building === bat) && (!q || norm([r.ref, o?.title, o?.description, o && place(o), companyName(s, o?.companyId)].join(' ')).includes(norm(q))); });
+  const selection = s.reservations.filter((r) => picked?.has(r.id));
+  const hidden = selection.filter((r) => !list.includes(r)).length;
+  const selectedCompanies = new Set(selection.map((r) => obs(r)?.companyId ?? '')).size;
+  const allShown = list.length > 0 && list.every((r) => picked?.has(r.id));
+  const toggle = (id: string) => setPicked((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
   return (<>
-    <Header title="Réserves" actions={<Btn variant="primary" onClick={() => setAdding(true)}><Plus size={18} />Ajouter</Btn>} />
+    <Header title="Réserves" actions={picked ? <Btn onClick={() => setPicked(undefined)}><X size={18} />Terminer</Btn> : <>
+      <Btn disabled={!s.reservations.length} onClick={() => setPicked(new Set())}><ListChecks size={18} />Sélectionner</Btn>
+      <Btn variant="primary" onClick={() => setAdding(true)}><Plus size={18} />Ajouter</Btn></>} />
     <Chips value={view} onChange={setView} options={[['open', 'Non levées'], ['all', 'Toutes'], ...RESERVE_STATUSES.map((x) => [x, x] as const)]} />
     <input className="champ mt-2" type="search" placeholder="Rechercher une réserve…" aria-label="Rechercher dans les réserves" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="mt-2 grid grid-cols-2 gap-2">
       <select className="champ" aria-label="Filtrer par entreprise" value={co} onChange={(e) => setCo(e.target.value)}><option value="">Toutes entreprises</option>{s.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <select className="champ" aria-label="Filtrer par bâtiment" value={bat} onChange={(e) => setBat(e.target.value)}><option value="">Tous bâtiments</option>{s.buildings.map((b) => <option key={b}>{b}</option>)}</select>
     </div>
-    <div className="mt-3">{list.length ? <List>{list.map((r) => <ReserveRow key={r.id} r={r} s={s} />)}</List> : <Empty>Aucune réserve pour ces critères.</Empty>}</div>
+    {picked && <Btn className="mt-2 w-full" disabled={!list.length} onClick={() => setPicked((old) => { const next = new Set(old); list.forEach((r) => (allShown ? next.delete(r.id) : next.add(r.id))); return next; })}>
+      {allShown ? 'Décocher les réserves affichées' : `Cocher les réserves affichées (${list.length})`}</Btn>}
+    <div className="mt-3">{!list.length ? <Empty>Aucune réserve pour ces critères.</Empty> : picked
+      ? <List>{list.map((r) => { const o = obs(r); return (<label key={r.id} className={`flex min-h-16 cursor-pointer items-center gap-3 px-4 py-3 ${picked.has(r.id) ? 'bg-blue-50' : ''}`}>
+        <input type="checkbox" className="h-6 w-6 shrink-0" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />
+        <span className="min-w-0 flex-1"><span className="block font-semibold text-nuit">{r.ref} — {o?.title}</span>
+          <span className="block text-sm text-slate-500">{meta(companyName(s, o?.companyId), o && place(o))}</span></span><Status value={r.status} /></label>); })}</List>
+      : <List>{list.map((r) => <ReserveRow key={r.id} r={r} s={s} />)}</List>}</div>
+    {picked && <div className="sticky bottom-24 z-10 mt-3 rounded-2xl border border-trait bg-white p-3 shadow-lg lg:bottom-4">
+      <p className="mb-2 text-sm font-semibold" role="status">{selection.length} réserve{selection.length > 1 ? 's' : ''} sélectionnée{selection.length > 1 ? 's' : ''}{hidden > 0 && ` (dont ${hidden} masquée${hidden > 1 ? 's' : ''} par les filtres)`}</p>
+      {selectedCompanies > 1 && <p className="mb-2 rounded-lg bg-orange-50 p-2 text-sm text-orange-950">La sélection concerne plusieurs entreprises. Avant d'envoyer le PDF à l'une d'elles, filtrez par entreprise.</p>}
+      <Btn variant="primary" className="w-full" disabled={!selection.length || busy} onClick={async () => { setBusy(true); await exportReserves(selection, s); setBusy(false); }}><FileDown size={18} />Générer le PDF</Btn>
+    </div>}
     {adding && <FormModal title="Nouvelle réserve" s={s} fields={fields} initial={{ priority: 'normale' }} onClose={() => setAdding(false)}
       onSave={async (v) => { const o = await createObservation({ ...v, kind: 'reserve' }); const r = await createReservation(o.id); go(`reserves/${r.id}`); }} />}
   </>);
@@ -74,7 +98,7 @@ export function ReserveDetail({ s, id }: { s: Snapshot; id: string }) {
     <Section title="Photos avant / après"><PhotoPanel s={s} link={{ observationId: o.id, companyId: o.companyId, building: o.building }} filter={{ reservationId: id }} /><LinkedFiles refId={id} />{!tracked && <LinkedFiles refId={o.id} />}</Section>
     {events.length > 0 && <Section title="Interventions liées"><List>{events.map((e) => <Row key={e.id} href={`#/calendrier/${e.date}`} title={e.title} meta={meta(fmt(e.date), companyName(s, e.companyId))} badges={<Status value={e.status} />} />)}</List></Section>}
     <div className="mt-3 flex flex-wrap gap-2">
-      <Btn className="flex-1" onClick={() => exportObservations([o], s)}><FileDown size={18} />Fiche PDF</Btn>
+      <Btn className="flex-1" onClick={() => exportReserves([r], s)}><FileDown size={18} />Fiche PDF</Btn>
       {tracked && <Btn className="flex-1" onClick={() => go(`qualite/${o.id}`)}>Observation d'origine</Btn>}
     </div>
     <History ids={[id, o.id]} />
