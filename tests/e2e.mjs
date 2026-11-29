@@ -170,12 +170,12 @@ await test('Qualité : « Reprise effectuée » distincte de « conformité vér
 
 await test('Look ahead : avertissement de dépendance, levé quand la tâche est terminée', async () => {
   await nav('taches'); await btn('Ajouter').first().click(); await field('Titre').fill('Alimentation provisoire CTA'); await field('Entreprise').selectOption('co-bravo'); await btn('Enregistrer').click();
-  await nav('lookahead'); await btn('Planifier').click(); await field('Intervention').fill('Pose CTA'); await field('Entreprise').selectOption('co-alfa');
+  await nav('lookahead'); await p.getByRole('tab', { name: 'Interventions' }).click(); await btn('Planifier').click(); await field('Intervention').fill('Pose CTA'); await field('Entreprise').selectOption('co-alfa');
   await field('Début').fill('2026-12-02'); await field('Fin').fill('2026-12-03');
   await field('Nouveau prérequis').fill('Alimentation provisoire par BRAVO'); await p.getByRole('dialog').getByRole('button', { name: 'Ajouter', exact: true }).click();
   await field('Tâche liée au prérequis').selectOption({ label: 'Alimentation provisoire CTA (À faire)' }); await btn('Enregistrer').click();
   await see('Non réalisable en l\'état'); await nav(''); await see(/Pose CTA/); await see(/Alimentation provisoire par BRAVO/);
-  await nav('taches'); await btn('Terminer : Alimentation provisoire CTA').click(); await nav('lookahead'); await see('Prérequis déclarés validés');
+  await nav('taches'); await btn('Terminer : Alimentation provisoire CTA').click(); await nav('lookahead'); await p.getByRole('tab', { name: 'Interventions' }).click(); await see('Prérequis déclarés validés');
 });
 
 let meetingText;
@@ -208,7 +208,7 @@ await test('T9 hors connexion : rechargement, saisie, écriture, PDF', async () 
   await nav(''); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForFunction(() => !!navigator.serviceWorker.controller);
   await ctx.setOffline(true); await p.reload(); await see('Actions prioritaires'); await see('Hors connexion');
   await capture('Infiltration en toiture du bâtiment A1'); await confirmCapture(); await p.reload(); await see(/Infiltration en toiture/);
-  for (const r of ['qualite', 'reserves', 'calendrier', 'effectifs', 'lookahead', 'reunions', 'photos', 'assistant', 'reglages']) await nav(r);
+  for (const r of ['qualite', 'reserves', 'calendrier', 'effectifs', 'materiel', 'lookahead', 'reunions', 'photos', 'assistant', 'reglages']) await nav(r);
   // Les modules chargés à la demande (PDF) doivent aussi être en cache.
   await nav('reunions'); await p.getByText('Réunion de chantier').first().click();
   const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exporter en PDF' }).click()]); assert(await dl.path(), 'PDF hors ligne');
@@ -239,9 +239,32 @@ await test('Démonstration : chargement puis suppression sans toucher aux vraies
   assert((await n()) === before, `${before} ≠ ${await n()}`);
 });
 
+await test('Tableau de visibilité : import Excel, modification, ajout, export et réimport protégé (390 px)', async () => {
+  const fixture = (await import('./boardFixture.ts')).fixtureWorkbook();
+  await nav('lookahead'); await p.getByRole('tab', { name: 'Tableau Excel' }).click();
+  await p.getByTestId('file-tableau').setInputFiles({ name: 'visibilite-demo.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(fixture) });
+  await see('Tableau importé'); await p.getByRole('button', { name: 'S48', exact: false }).first().click();
+  assert((await p.getByTestId('tache-tableau').count()) === 2, 'semaine 48 : 2 tâches attendues');
+  await see(/bloquée\(s\) sans point sur cette semaine/);
+  await p.getByLabel('État : Pose réseaux').selectOption('Terminé'); await see('Modifications pas encore exportées');
+  await btn('Tâche').click(); await p.getByRole('dialog').getByLabel('Entreprise', { exact: true }).selectOption('ALFA');
+  await field('Tâche').fill('Contrôle ajouté au téléphone'); await btn('Enregistrer').click(); await see('Enregistré dans le tableau');
+  await see('Contrôle ajouté au téléphone');
+  await p.reload(); await see('Contrôle ajouté au téléphone');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exporter Excel' }).click()]);
+  assert(dl.suggestedFilename() === 'visibilite-demo.xlsx', dl.suggestedFilename());
+  const out = join(dir, 'export.xlsx'); await dl.saveAs(out); await see('Dernières modifications exportées');
+  await p.getByTestId('file-tableau').setInputFiles({ name: 'visibilite-demo.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(fixture) });
+  await see('Remplacer le tableau ?'); await see(/état Terminé → En cours/); await p.getByRole('dialog').getByRole('button', { name: 'Annuler' }).click(); await see('Contrôle ajouté au téléphone');
+  await p.getByTestId('file-tableau').setInputFiles(out); await see('Aucune différence sur les tâches.'); await p.getByRole('dialog').getByRole('button', { name: 'Remplacer', exact: true }).click(); await see('Aucune modification depuis');
+  await btn('Options du tableau').click(); await btn('Passer à la semaine suivante').click(); await p.getByRole('alertdialog').getByRole('button', { name: 'Passer', exact: true }).click(); await see('Semaine 49 · 30/11 - 04/12');
+  for (const w of [320, 390, 1440]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(150); const sw = await p.evaluate(() => document.documentElement.scrollWidth); assert(sw <= w + 1, `débordement ${sw}@${w}`); }
+  await p.setViewportSize({ width: 390, height: 844 });
+});
+
 await test('T11 affichage iPhone (390 px et 320 px) et ordinateur : aucun débordement', async () => {
   const ids = { o: (await db('observations'))[0].id, r: (await db('reservations'))[0].id, m: (await db('meetings'))[0].id, e: (await db('events'))[0] };
-  const routes = ['', 'qualite', `qualite/${ids.o}`, 'reserves', `reserves/${ids.r}`, 'taches', 'calendrier', 'effectifs', 'entreprises', 'entreprises/co-d4d', 'lookahead', 'reunions', `reunions/${ids.m}`, 'photos', 'assistant', 'recherche', 'reglages', 'plus'];
+  const routes = ['', 'qualite', `qualite/${ids.o}`, 'reserves', `reserves/${ids.r}`, 'taches', 'calendrier', 'effectifs', 'entreprises', 'entreprises/co-d4d', 'materiel', 'lookahead', 'reunions', `reunions/${ids.m}`, 'photos', 'assistant', 'recherche', 'reglages', 'plus'];
   const bad = [];
   for (const [w, h] of [[390, 844], [320, 568], [1440, 900]]) {
     await p.setViewportSize({ width: w, height: h });
@@ -263,6 +286,78 @@ await test('Période sur plusieurs jours, effectifs en liste et constat négatif
   assert((await db('nonConformities')).length === before, 'fausse non-conformité créée');
   await nav(''); await capture('ALFA 5 personnes, BRAVO 3, D4D 6');
   assert((await p.locator('[data-testid=brouillon][data-kind=effectif]').count()) === 3, 'liste d\'effectifs non reconnue'); await confirmCapture();
+});
+
+await test('Effectifs : boutons + et −', async () => {
+  await nav('effectifs'); const row = p.getByTestId('comptage-ECHO'); const val = row.locator('output');
+  await p.getByLabel('Jour affiché').fill('2026-12-10');
+  const plus = p.getByRole('button', { name: 'Ajouter une personne : ECHO' }); const minus = p.getByRole('button', { name: 'Retirer une personne : ECHO' });
+  assert(await minus.isDisabled(), '− actif à zéro');
+  for (let i = 0; i < 3; i++) await plus.click(); await minus.click();
+  await p.waitForFunction(() => document.querySelector('[data-testid="comptage-ECHO"] output').textContent === '2');
+  await p.reload(); await p.getByLabel('Jour affiché').fill('2026-12-10'); assert((await val.innerText()) === '2', 'non conservé');
+  assert((await db('workforce')).filter((w) => w.date === '2026-12-10').length === 1, 'un seul relevé attendu');
+  for (const w of [320, 390]) { await p.setViewportSize({ width: w, height: 844 }); assert((await p.evaluate(() => document.documentElement.scrollWidth)) <= w + 1, 'débordement ' + w); }
+});
+
+await test('Réserves : sélection multiple et PDF groupé', async () => {
+  await nav('reserves'); await p.getByRole('main').getByRole('button', { name: 'Ajouter', exact: true }).click(); await field('Intitulé').fill('Peinture à reprendre'); await field('Description').fill('Traces sur le mur nord'); await btn('Enregistrer').click(); await see('Cycle de levée');
+  await nav('reserves'); await btn('Toutes').click(); await btn('Sélectionner').click(); await see('0 réserve sélectionnée');
+  const make = p.getByRole('button', { name: 'Générer le PDF' }); assert(await make.isDisabled(), 'actif sans sélection');
+  await p.getByRole('button', { name: /Cocher les réserves affichées/ }).click();
+  const n = await p.getByRole('checkbox').count(); assert(n >= 2, 'au moins deux réserves attendues'); await see(`${n} réserves sélectionnées`);
+  const [dl] = await Promise.all([p.waitForEvent('download'), make.click()]); await dl.saveAs(process.env.PDF_OUT || '/tmp/cos-reserves.pdf');
+  assert(/^Reserves-.*\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  await p.getByRole('searchbox').fill('introuvable'); await see(new RegExp(`dont ${n} masquée`)); await p.getByRole('searchbox').fill('');
+  for (const w of [320, 390]) { await p.setViewportSize({ width: w, height: 844 }); assert((await p.evaluate(() => document.documentElement.scrollWidth)) <= w + 1, 'débordement ' + w); }
+  await p.getByRole('checkbox').first().click(); await see(new RegExp(`^${n - 1} réserve`)); await btn('Terminer').click(); assert((await p.getByRole('checkbox').count()) === 0, 'mode non fermé');
+  await p.getByText(/Peinture à reprendre/).first().click();
+  const [one] = await Promise.all([p.waitForEvent('download'), btn('Fiche PDF').click()]); assert(/^Reserve-RES-\d+\.pdf$/.test(one.suggestedFilename()), one.suggestedFilename());
+});
+
+await test('Matériel : scan préremplit, validation obligatoire, historique et stock (hors connexion)', async () => {
+  const page = await ctx.newPage(); await page.setViewportSize({ width: 900, height: 600 });
+  await page.setContent('<body style="margin:0;background:#fff;font-family:Arial"><div style="padding:30px;font-size:22px"><b>LOUEUR FICTIF</b><h2>BON DE LIVRAISON N° 45012</h2><p>Date : 12/11/2026</p><table style="width:100%;border-collapse:collapse">' + [['Désignation', 'Quantité'], ['Panier de rangement', 4], ['Garde-corps provisoire', 25]].map((r) => '<tr>' + r.map((c) => '<td style="border:1px solid #444;padding:10px">' + c + '</td>').join('') + '</tr>').join('') + '</table></div></body>');
+  const scan = join(dir, 'bon.png'); await page.screenshot({ path: scan }); await page.close();
+  await p.evaluate(() => navigator.serviceWorker.ready); await nav('materiel'); await p.reload(); await see('Scanner un bon');
+  await ctx.setOffline(true);
+  try {
+    await p.getByTestId('file-Photo ou PDF').setInputFiles(scan);
+    await p.getByRole('dialog', { name: 'Vérifier le bon lu' }).waitFor({ timeout: 60000 });
+    assert((await field('Numéro du bon').inputValue()) === '45012', 'numéro'); assert((await field('Date du bon').inputValue()) === '2026-11-12', 'date');
+    assert((await p.getByTestId('ligne-bon').count()) === 2, 'deux lignes attendues');
+    assert((await field('Quantité ligne 1').inputValue()) === '4' && (await field('Quantité ligne 2').inputValue()) === '25', 'quantités');
+    assert((await db('slips')).length === 0 && (await db('materials')).length === 0, 'écriture avant validation');
+    await btn('Valider le bon').click(); await see('Indiquez le fournisseur ou le parc.');
+    await field('Fournisseur ou parc').fill('Parc Démo');
+    await btn('Valider le bon').click(); await see('Ligne 1 : choisissez le matériel.');
+    for (const i of [1, 2]) await field(`Matériel ligne ${i}`).selectOption('+');
+    await btn('Valider le bon').click(); await see(/J’ai comparé avec le bon » avant/);
+    await p.getByRole('dialog').getByRole('checkbox', { name: /J’ai comparé/ }).check();
+    if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'bon-scan.png') });
+    for (const w of [320, 390]) { await p.setViewportSize({ width: w, height: 844 }); const o = await p.getByRole('dialog').evaluate((d) => [...d.querySelectorAll('*')].some((e) => !e.closest('pre') && e.getBoundingClientRect().right > innerWidth + 1)); assert(!o, 'formulaire déborde à ' + w); }
+    await btn('Valider le bon').click(); await p.getByRole('alertdialog').getByRole('button', { name: 'Annuler' }).click();
+    assert((await db('slips')).length === 0, 'enregistré malgré annulation');
+    await btn('Valider le bon').click(); await p.getByRole('alertdialog').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await see('N° 45012 · Parc Démo');
+    assert((await db('slips')).length === 1 && (await db('materials')).length === 2 && (await db('attachments')).some((a) => a.name === 'bon.jpg'), 'bon, articles ou scan manquant');
+    // Retour saisi à la main, puis quantité de départ.
+    await btn('Retour').click(); await field('Numéro du bon').fill('9001'); await field('Fournisseur ou parc').fill('Parc Démo');
+    assert((await field('Date du bon').inputValue()) === '2026-11-27', 'date du jour');
+    await field('Matériel ligne 1').selectOption({ label: 'Panier de rangement' }); await field('Quantité ligne 1').fill('3');
+    await btn('Valider le bon').click(); await p.getByRole('alertdialog').getByRole('button', { name: 'Enregistrer', exact: true }).click(); await see('N° 9001 · Parc Démo');
+    await p.getByRole('searchbox').fill('45012'); await p.getByText('N° 9001 · Parc Démo').waitFor({ state: 'detached' }); await p.getByRole('searchbox').fill('');
+    await p.getByLabel('Filtrer par date').fill('2026-11-27'); await p.getByText('N° 45012 · Parc Démo').waitFor({ state: 'detached' });
+    await btn('Articles (2)').click(); await see('Stock inconnu'); await p.getByText('Panier de rangement').first().click();
+    await field('Quantité de départ').fill('10'); await field('Valable à la date du').fill('2026-11-01'); await btn('Enregistrer').click(); await see('Sur chantier : 11');
+    await p.reload(); await see('Historique (2)');
+    await p.getByText('N° 45012 · Parc Démo').click(); await see('bon.jpg');
+    if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'bon-detail.png') });
+  } finally { await ctx.setOffline(false); }
+  await btn('Modifier').click(); await field('Numéro du bon').fill('45013'); await btn('Valider le bon').click(); await p.getByRole('alertdialog').getByRole('button', { name: /Enregistrer/ }).click(); await see('Bon n° 45013');
+  assert((await db('slips')).length === 2, 'doublon à la modification');
+  for (const w of [320, 390, 1440]) { await p.setViewportSize({ width: w, height: 844 }); for (const r of ['materiel', 'materiel/' + (await db('slips'))[0].id]) { await nav(r); assert((await p.evaluate(() => document.documentElement.scrollWidth)) <= w + 1, `débordement ${r} ${w}`); } }
+  await p.setViewportSize({ width: 390, height: 844 });
 });
 
 await test('T12 aucune requête externe, aucune clé API dans le code', async () => {

@@ -10,6 +10,7 @@ import { Fields, type Field } from '../ui/forms';
 import { act, confirmAsk } from '../ui/feedback';
 import { companyName, meta, place } from '../ui/shared';
 import { go, useToday } from '../ui/hooks';
+import { BoardView } from './Board';
 
 const fields: Field[] = [
   { key: 'title', label: 'Intervention', required: true, wide: true }, { key: 'companyId', label: 'Entreprise', type: 'company' },
@@ -62,8 +63,11 @@ function ItemForm({ s, item, onClose }: { s: Snapshot; item?: LookAheadItem; onC
   </Modal>);
 }
 
+let lastTab: 'tableau' | 'interventions' = 'tableau';
+
 export function LookAhead({ s, id }: { s: Snapshot; id?: string }) {
   const today = useToday();
+  const [tab, setTab] = useState<'tableau' | 'interventions'>(() => (id ? 'interventions' : lastTab));
   const [weeks, setWeeks] = useState<'3' | '6' | '12'>('3'); const [group, setGroup] = useState<'semaine' | 'entreprise'>('semaine'); const [adding, setAdding] = useState(false);
   const start = weekStart(today); const end = addDays(start, Number(weeks) * 7 - 1);
   const visible = s.lookAhead.filter((l) => l.startDate <= end && (l.endDate >= start || l.status !== 'Terminé')).sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -80,8 +84,12 @@ export function LookAhead({ s, id }: { s: Snapshot; id?: string }) {
     </button>);
   };
   const current = id ? s.lookAhead.find((l) => l.id === id) : undefined;
+  const shownTab = id ? 'interventions' : tab;
+  const choose = (t: 'tableau' | 'interventions') => { lastTab = t; setTab(t); };
   return (<>
-    <Header title="Look ahead" actions={<Btn variant="primary" onClick={() => setAdding(true)}><Plus size={18} />Planifier</Btn>} />
+    <Header title="Look ahead" actions={shownTab === 'interventions' && <Btn variant="primary" onClick={() => setAdding(true)}><Plus size={18} />Planifier</Btn>} />
+    <div className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-slate-200 p-1" role="tablist">{([['tableau', 'Tableau Excel'], ['interventions', 'Interventions']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={shownTab === k} onClick={() => { choose(k); if (id) go('lookahead'); }} className={`min-h-11 rounded-xl text-sm font-bold ${shownTab === k ? 'bg-white text-nuit shadow-sm' : 'text-slate-600'}`}>{l}</button>)}</div>
+    {shownTab === 'tableau' ? <BoardView /> : <>
     <Chips value={weeks} onChange={setWeeks} options={[['3', '3 semaines'], ['6', '6 semaines'], ['12', '12 semaines']]} />
     <div className="mt-2"><Chips value={group} onChange={setGroup} options={[['semaine', 'Par semaine'], ['entreprise', 'Par entreprise']]} /></div>
     {!visible.length && <div className="mt-4"><Empty>Aucune intervention planifiée sur la période.</Empty></div>}
@@ -92,6 +100,7 @@ export function LookAhead({ s, id }: { s: Snapshot; id?: string }) {
           {items.length ? <div className="space-y-2">{items.map(card)}</div> : <p className="text-sm text-slate-400">Rien de planifié</p>}</div>); })}
     </> : [...new Set(visible.map((l) => l.companyId ?? ''))].map((c) => <div key={c} className="mt-4"><h2 className="mb-2 font-bold text-nuit">{companyName(s, c) ?? 'Entreprise non renseignée'}</h2><div className="space-y-2">{visible.filter((l) => (l.companyId ?? '') === c).map(card)}</div></div>)}
     {adding && <ItemForm s={s} onClose={() => setAdding(false)} />}
-    {current && <ItemForm key={current.id} s={s} item={current} onClose={() => go('lookahead')} />}
+    </>}
+    {current && <ItemForm key={current.id} s={s} item={current} onClose={() => { choose('interventions'); go('lookahead'); }} />}
   </>);
 }

@@ -70,10 +70,10 @@ export function SettingsPage({ s }: { s: Snapshot }) {
     <Section title="Démonstration"><Card><p className="mb-2 text-sm">Données fictives marquées « [DÉMO] », supprimables sans toucher aux vôtres.</p>
       {demo ? <Btn variant="danger" className="w-full" onClick={() => act(removeDemo, 'Démonstration supprimée')}>Supprimer les données de démonstration</Btn> : <Btn className="w-full" onClick={() => act(loadDemo, 'Démonstration chargée')}>Charger un jeu de démonstration</Btn>}</Card></Section>
     <Section title="Zone sensible"><Btn variant="danger" className="w-full" onClick={reset}><Trash2 size={18} />Réinitialiser toutes les données</Btn></Section>
-    <p className="mt-5 text-center text-xs text-slate-500">Chantier OS 1.4 · gratuit · aucun compte · aucune donnée envoyée par l'application</p>
+    <p className="mt-5 text-center text-xs text-slate-500">Chantier OS 1.6 · gratuit · aucun compte · aucune donnée envoyée par l'application</p>
     {pending && <Modal title="Restaurer une sauvegarde" onClose={() => setPending(undefined)} footer={<div className="grid gap-2"><Btn variant="accent" onClick={() => restore('replace')}>Remplacer mes données actuelles</Btn><Btn onClick={() => restore('merge')}>Fusionner (téléphone ↔ ordinateur)</Btn><Btn onClick={() => setPending(undefined)}>Annuler</Btn></div>}>
       <Card><p>Sauvegarde du <b>{new Date(pending.exportedAt).toLocaleString('fr-FR')}</b></p>
-        <ul className="mt-2 text-sm">{[['observations', 'observations'], ['reservations', 'réserves'], ['tasks', 'tâches'], ['events', 'événements'], ['workforce', "relevés d'effectifs"], ['meetings', 'réunions'], ['photos', 'photos'], ['audios', 'audios']].map(([k, l]) => <li key={k}>{pending.counts[k]} {l}</li>)}</ul></Card>
+        <ul className="mt-2 text-sm">{[['observations', 'observations'], ['reservations', 'réserves'], ['tasks', 'tâches'], ['events', 'événements'], ['workforce', "relevés d'effectifs"], ['meetings', 'réunions'], ['photos', 'photos'], ['audios', 'audios'], ['materials', 'articles de matériel'], ['slips', 'bons de matériel']].map(([k, l]) => <li key={k}>{pending.counts[k] === undefined ? `${l} : absents de cette ancienne sauvegarde` : `${pending.counts[k]} ${l}`}</li>)}</ul></Card>
       <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm font-semibold text-orange-950">⚠ Attention : « Remplacer » efface les données actuelles de cet appareil.</p>
     </Modal>}
   </>);

@@ -210,3 +210,25 @@ tests/       engine.test.ts, data.test.ts, e2e.mjs
 - Recharts n'est pas utilisé : le seul graphique (effectifs de la semaine) est fait sans bibliothèque.
 
 Développement : `npm run dev` (Node 22).
+
+
+## Tableau de visibilité Excel (version 1.5)
+
+Onglet « Look ahead » → « Tableau Excel » : importer le fichier .xlsx (reconnu d'après ses en-têtes), le consulter par semaine, le modifier, puis l'exporter. Seules les cellules modifiées sont réécrites. Le fichier reste sur l'appareil et fait partie de la sauvegarde JSON.
+
+- Pas de synchronisation automatique avec SharePoint : import et export se font à la main.
+- Un import remplace le tableau (après affichage des différences) ; il ne fusionne pas deux versions.
+- « Passer à la semaine suivante » (menu d'options) fait glisser les points et les en-têtes.
+- Les tests utilisent un classeur fictif (`tests/boardFixture.ts`). Ne jamais déposer un vrai fichier de chantier dans le dépôt.
+
+## Matériel (version 1.6)
+
+Menu « Matériel » : bons de livraison et de retour, historique, stock par article.
+
+- Un bon n'est enregistré qu'après validation. Un bon prérempli exige en plus la case « J'ai comparé avec le bon ».
+- Stock réel affiché seulement si l'article a une quantité de départ datée ; les bons datés après cette date sont comptés.
+- Scan : moteur libre Tesseract (licence Apache 2.0) et modèle français, servis par l'application, sans service externe. Les traits de tableau sont effacés avant lecture. Nécessite iOS 16.4 ou plus récent (à vérifier sur l'appareil).
+- L'écriture manuscrite n'est pas fiable. Une quantité douteuse est laissée vide, mais une valeur mal lue reste possible.
+- Pas encore disponible : import de la liste ou de la facture, relevé PDF par période, export Excel.
+- Les tests utilisent du matériel fictif. Ne jamais déposer de bon, facture ou fichier réel dans le dépôt.
+

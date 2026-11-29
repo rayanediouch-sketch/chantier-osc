@@ -10,6 +10,8 @@ export class ChantierDB extends Dexie {
   lookAhead!: Table<M.LookAheadItem, string>; photos!: Table<M.Photo, string>;
   audios!: Table<M.AudioRecording, string>; attachments!: Table<M.Attachment, string>;
   logs!: Table<M.ActivityLog, string>; meta!: Table<M.Meta, string>;
+  boards!: Table<M.BoardFile, string>;
+  materials!: Table<M.Material, string>; slips!: Table<M.Slip, string>;
 
   constructor(name = 'chantier-os') {
     super(name);
@@ -23,6 +25,10 @@ export class ChantierDB extends Dexie {
       photos: 'id,observationId,reservationId,companyId,eventId', audios: 'id,*refIds', attachments: 'id,*refIds',
       logs: 'id,entityId,createdAt', meta: 'key',
     });
+    // 2 : tableau de visibilité Excel (ajout seul, les données existantes ne sont pas touchées).
+    this.version(2).stores({ boards: 'id' });
+    // 3 : suivi du matériel (ajout seul).
+    this.version(3).stores({ materials: 'id', slips: 'id,date,number' });
     this.on('populate', (tx) => {
       const now = new Date().toISOString();
       const base = (id: string) => ({ id, createdAt: now, updatedAt: now });

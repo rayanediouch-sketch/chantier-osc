@@ -63,3 +63,17 @@ export interface Attachment extends Base { name: string; data: ArrayBuffer; mime
 
 export interface ActivityLog extends Base { action: 'création' | 'modification' | 'suppression' | 'saisie'; entity: string; entityId: string; summary: string }
 export interface Meta { key: string; value: string }
+
+/** Fichier Excel du planning : la version de travail et celle importée, gardées sur l'appareil. */
+export interface BoardFile {
+  id: string; createdAt: string; updatedAt: string; fileName: string;
+  data: ArrayBuffer; original: ArrayBuffer; importedAt: string; changedAt?: string; exportedAt?: string;
+}
+
+/** Article de matériel. initialQty absent = quantité de départ pas encore connue (jamais supposée à zéro). */
+export interface Material extends Base { name: string; code?: string; aliases: string[]; initialQty?: number; initialDate?: string }
+export const SLIP_KINDS = { entree: 'Livraison (entrée)', sortie: 'Retour (sortie)' } as const;
+export type SlipKind = keyof typeof SLIP_KINDS;
+export interface SlipLine { materialId: string; qty: number; read?: string }
+/** Bon de matériel : n'existe en base qu'après validation par l'utilisateur. */
+export interface Slip extends Base { kind: SlipKind; number: string; date: string; party: string; lines: SlipLine[]; source: 'manuel' | 'photo' | 'pdf' | 'texte' }

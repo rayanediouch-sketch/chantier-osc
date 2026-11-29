@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { House, ShieldAlert, CalendarDays, Menu, Plus, ClipboardList, ListTodo, Users, Building2, GanttChart, MessagesSquare, Images, Bot, Search, Settings, WifiOff, RefreshCw } from 'lucide-react';
+import { House, ShieldAlert, CalendarDays, Menu, Plus, ClipboardList, ListTodo, Users, Building2, GanttChart, MessagesSquare, Images, Bot, Search, Settings, WifiOff, RefreshCw, Package } from 'lucide-react';
 import { go, useOnline, useRoute, useSnapshot } from './ui/hooks';
 import { FeedbackHost } from './ui/feedback';
 import { Header } from './ui/kit';
@@ -15,6 +15,7 @@ import { CalendarPage } from './pages/Calendar';
 import { Workforce } from './pages/Workforce';
 import { Companies, CompanyDetail } from './pages/Companies';
 import { LookAhead } from './pages/LookAhead';
+import { MaterialPage } from './pages/Material';
 import { MeetingDetail, Meetings } from './pages/Meetings';
 import { Photos } from './pages/Photos';
 import { Assistant } from './pages/Assistant';
@@ -23,7 +24,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import type { Snapshot } from './data/snapshot';
 
 const NAV = [
-  ['', 'Accueil', House], ['qualite', 'Qualité', ShieldAlert], ['reserves', 'Réserves', ClipboardList], ['taches', 'Tâches', ListTodo], ['calendrier', 'Calendrier', CalendarDays],
+  ['', 'Accueil', House], ['materiel', 'Matériel', Package], ['qualite', 'Qualité', ShieldAlert], ['reserves', 'Réserves', ClipboardList], ['taches', 'Tâches', ListTodo], ['calendrier', 'Calendrier', CalendarDays],
   ['effectifs', 'Effectifs', Users], ['lookahead', 'Look ahead', GanttChart], ['reunions', 'Réunions', MessagesSquare], ['entreprises', 'Entreprises', Building2], ['photos', 'Photos', Images],
   ['assistant', 'Assistant', Bot], ['recherche', 'Recherche', Search], ['reglages', 'Réglages et sauvegarde', Settings],
 ] as const;
@@ -43,6 +44,7 @@ function Page({ s, parts }: { s: Snapshot; parts: string[] }) {
     case 'calendrier': return <CalendarPage s={s} date={id} eventId={sub} />;
     case 'effectifs': return <Workforce s={s} />;
     case 'entreprises': return id ? <CompanyDetail key={id} s={s} id={id} /> : <Companies s={s} />;
+    case 'materiel': return <MaterialPage id={id} />;
     case 'lookahead': return <LookAhead s={s} id={id} />;
     case 'reunions': return id ? <MeetingDetail key={id} s={s} id={id} /> : <Meetings s={s} />;
     case 'photos': return <Photos s={s} />;
